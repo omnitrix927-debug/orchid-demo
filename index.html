@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8"/>
+  <title>Orchid Demo Platform</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Prompt:wght@400;600&display=swap" rel="stylesheet">
+
+  <style>
+    :root{
+      --bg:#f8fafc; --card:#ffffff; --border:#e2e8f0;
+      --text:#1e293b; --muted:#64748b;
+      --accent:#0ea5e9; --accent2:#6366f1;
+      --shadow:0 6px 20px rgba(0,0,0,0.08); --radius:14px;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;font-family:"Inter","Prompt",sans-serif;background:var(--bg);color:var(--text);}
+    .wrap{max-width:900px;margin:40px auto;padding:0 16px;}
+    h1{font-size:28px;margin:0;color:var(--accent2);}
+    .sub{color:var(--muted);margin:8px 0 20px}
+    .card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:20px;margin-bottom:20px;box-shadow:var(--shadow);}
+    label{display:block;font-weight:600;margin-bottom:6px;color:var(--text);}
+    select,input,button{width:100%;border:1px solid var(--border);border-radius:10px;padding:10px;font-size:14px;background:#f9fafb;color:var(--text);outline:none;font-family:inherit;}
+    button{background:linear-gradient(90deg,var(--accent),var(--accent2));border:none;color:white;font-weight:600;cursor:pointer;transition:opacity .2s,transform .1s;}
+    button:hover{opacity:.9} button:active{transform:scale(.98)}
+    table{width:100%;border-collapse:collapse;margin-top:10px;font-size:14px;}
+    th,td{border-bottom:1px solid var(--border);padding:8px 10px;text-align:left;}
+    th{background:#f1f5f9;color:#334155;font-weight:600;}
+    tr:hover{background:#f9fafb;}
+    .tag{display:inline-block;background:#f1f5f9;border:1px solid var(--border);border-radius:8px;padding:4px 10px;font-size:12px;margin-right:6px;color:var(--muted);}
+    .hint{color:var(--muted);font-size:13px;margin-top:6px;}
+
+    /* กันกระพริบตอนเปลี่ยนรูป */
+    img.fade { opacity: 0; transition: opacity .45s ease-in-out; }
+    img.fade.loaded { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Orchid Demo Platform</h1>
+    <div class="sub">ระบบจำลองการจำแนกสายพันธุ์กล้วยไม้ (Demo Interface)</div>
+
+    <div class="card">
+      <label>Select Model</label>
+      <select id="modelSelect">
+        <option value="orchid_randomforest">🌸 Orchid RandomForest</option>
+        <option value="rice_cnn">🌾 Rice CNN</option>
+        <option value="leaf_vit">🍃 Leaf ViT</option>
+      </select>
+    </div>
+
+    <div class="card">
+      <label>Enter Feature Values</label>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <div style="flex:1;min-width:150px;">
+          <label style="font-weight:500;">Temperature (T)</label>
+          <input type="number" id="Tvalue" placeholder="e.g., 28.7" step="0.01">
+        </div>
+        <div style="flex:1;min-width:150px;">
+          <label style="font-weight:500;">Feature (F)</label>
+          <input type="number" id="Fvalue" placeholder="e.g., 0.54" step="0.01">
+        </div>
+      </div>
+      <button id="btnPredict" style="margin-top:15px;">🔮 Predict</button>
+      <p class="hint">ใส่ค่าตัวเลขของ Temperature (อุณหภูมิ) และ Feature (คุณลักษณะ) แล้วคลิก "Predict" เพื่อจำลองผลลัพธ์จากโมเดล — ตัวอย่าง UI เท่านั้น ยังไม่เชื่อมโมเดลจริง</p>
+    </div>
+
+    <div class="card" id="result" style="display:none">
+      <h3>Prediction (Demo)</h3>
+      <div id="predTop1"></div>
+      <table>
+        <thead><tr><th>#</th><th>Class</th><th>Percent</th></tr></thead>
+        <tbody id="topK"></tbody>
+      </table>
+
+      <h4 style="margin-top:18px">🌡 Local T-importance</h4>
+      <p class="hint">|SHAP| = ค่าความสำคัญของอุณหภูมิในการจำแนก (ยิ่งมากยิ่งมีผลต่อผลลัพธ์)</p>
+      <table>
+        <thead><tr><th>#</th><th>T</th><th>|SHAP|</th><th>Value</th></tr></thead>
+        <tbody id="localT"></tbody>
+      </table>
+    </div>
+
+    <div class="card" id="xaiCard" style="display:none;">
+      <h3>📷 Model Explainability (Top-1)</h3>
+      <p class="hint">ภาพแสดงผลของคลาสที่โมเดลทำนายได้สูงสุด (Top-1) จะแสดงบริเวณที่โมเดลให้ความสนใจหรือใช้ในการตัดสินใจ</p>
+      <div class="tag" id="xaiClassTag">Class: –</div>
+
+      <div style="display:flex;flex-wrap:wrap;gap:20px;justify-content:center;margin-top:12px;">
+        <div style="text-align:center;">
+          <img id="gradcamImg" class="fade" src="" alt="Grad-CAM"
+               style="max-width:260px;width:100%;height:auto;border-radius:12px;border:1px solid var(--border);box-shadow:var(--shadow);">
+          <p style="font-size:13px;color:var(--muted);margin-top:6px;">Grad-CAM</p>
+        </div>
+        <div style="text-align:center;">
+          <img id="occlusionImg" class="fade" src="" alt="Occlusion Map"
+               style="max-width:260px;width:100%;height:auto;border-radius:12px;border:1px solid var(--border);box-shadow:var(--shadow);">
+          <p style="font-size:13px;color:var(--muted);margin-top:6px;">Occlusion Map</p>
+        </div>
+      </div>
+
+      <p class="hint" id="xaiNote" style="margin-top:10px;display:none;">
+        * Demo fallback images were used (not connected to a real model yet).
+      </p>
+    </div>
+  </div>
+
+  <script>
+    // helper: set img src แบบเฟดอิน และใช้เฉพาะเมื่อ src เปลี่ยนจริง
+    function setFadeSrc(imgEl, newSrc) {
+      if (imgEl.getAttribute('src') === newSrc) return; // กันกระพริบ
+      imgEl.classList.remove('loaded');
+      imgEl.onload = () => imgEl.classList.add('loaded');
+      imgEl.src = newSrc;
+    }
+
+    const btn = document.getElementById('btnPredict');
+    btn.onclick = () => {
+      try {
+        const resBox = document.getElementById('result');
+        const model  = document.getElementById('modelSelect').value;
+
+        // รับค่า / สุ่มถ้าปล่อยว่าง
+        let T = parseFloat(document.getElementById('Tvalue').value);
+        let F = parseFloat(document.getElementById('Fvalue').value);
+        if (!Number.isFinite(T)) T = (Math.random()*20 + 20); // 20–40°C
+        if (!Number.isFinite(F)) F = Math.random();           // 0–1
+
+        // เดโม่สุ่มความน่าจะเป็น
+        const classes = ['CtriT','CmasT','CcecT','Csp','CcarT','Ptanalba','Cden','Cly','Crub','Cves'];
+        const probs = classes.map(()=>Math.random());
+        const sum   = probs.reduce((a,b)=>a+b, 0) || 1;
+        const order = probs.map((p,i)=>({p:p/sum, name:classes[i]})).sort((a,b)=>b.p-a.p);
+
+        // แสดงผลสรุป
+        document.getElementById('predTop1').innerHTML =
+          `<div class="tag">Model: ${model}</div>
+           <div class="tag">Top-1: ${order[0].name}</div>
+           <div class="tag">Demo Accuracy: ${(Math.random()*0.2+0.8).toFixed(3)}</div>
+           <div class="tag">Input (T,F): ${T.toFixed(2)}, ${F.toFixed(2)}</div>`;
+
+        // ตาราง Top-5
+        const topk = document.getElementById('topK');
+        topk.innerHTML = '';
+        order.slice(0,5).forEach((r,i)=>{
+          const tr=document.createElement('tr');
+          tr.innerHTML=`<td>${i+1}</td><td>${r.name}</td><td>${(r.p*100).toFixed(2)}%</td>`;
+          topk.appendChild(tr);
+        });
+
+        // ตาราง T-importance (เดโม่)
+        const local = document.getElementById('localT');
+        local.innerHTML='';
+        for(let i=0;i<10;i++){
+          const t = (80+Math.random()*20).toFixed(1);
+          const shap = (Math.random()*0.05).toExponential(3);
+          const val = (Math.random()*1).toFixed(2);
+          const tr=document.createElement('tr');
+          tr.innerHTML=`<td>${i+1}</td><td>${t}</td><td>${shap}</td><td>${val}</td>`;
+          local.appendChild(tr);
+        }
+
+        resBox.style.display='block';
+        window.scrollTo({ top: resBox.offsetTop - 20, behavior: 'smooth' });
+
+        // ===== ส่วน XAI (ล็อกใช้รูปตัวอย่างเสมอ ไม่กระพริบ) =====
+        const xaiCard = document.getElementById('xaiCard');
+        const xaiTag  = document.getElementById('xaiClassTag');
+        const gradImg = document.getElementById('gradcamImg');
+        const occImg  = document.getElementById('occlusionImg');
+        const xaiNote = document.getElementById('xaiNote');
+
+        xaiTag.textContent = `Class: ${order[0].name}`;
+        setFadeSrc(gradImg, 'images/gradcam_example.jpg');
+        setFadeSrc(occImg,  'images/occlusion_example.jpg');
+        xaiNote.style.display = 'block';
+        xaiCard.style.display = 'block';
+
+      } catch (e) {
+        // เงียบ ๆ ไม่เด้ง alert เพื่อเดโม่ที่นิ่ง
+        console.error('[DEMO ERROR]', e);
+      }
+    };
+  </script>
+</body>
+</html>
